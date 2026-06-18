@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orbit One — Cursor Mask Reveal</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0a0a0a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: system-ui, sans-serif;
+      overflow: hidden;
+    }
+
+    .reveal-container {
+      position: relative;
+      width: 900px;
+      height: 560px;
+      overflow: hidden;
+      border-radius: 16px;
+      cursor: none;
+      touch-action: none;
+    }
+
+    /* Background layer — always visible, revealed by mask */
+    .bg-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Canvas sits on top; punches a hard circle where the cursor is */
+    canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Text lives below the canvas — revealed when cursor punches hole */
+    .text-overlay {
+      position: absolute;
+      left: 52px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 1;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .title {
+      font-size: 56px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      color: #000;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .subtitle {
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.22em;
+      color: #fff;
+      text-transform: uppercase;
+    }
+
+    /* Custom cursor dot */
+    .cursor-dot {
+      position: fixed;
+      width: 10px;
+      height: 10px;
+      background: rgba(255,255,255,0.9);
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      mix-blend-mode: difference;
+      z-index: 9999;
+    }
+
+  </style>
+</head>
+<body>
+
+  <div class="cursor-dot" id="dot"></div>
+
+  <div class="reveal-container" id="container">
+    <!-- Background: full-color image revealed through the mask -->
+    <img class="bg-layer" id="bgImg" src="./robot.png" alt="background" />
+
+    <!-- Text lives here — below the canvas, revealed when cursor punches hole -->
+    <div class="text-overlay">
+      <span class="title">Orbit<br>One</span>
+      <span class="subtitle">Soluciones Digitales</span>
+    </div>
+
+    <!-- Canvas: dark overlay with hole punched by cursor, sits on top of everything -->
+    <canvas id="cvs"></canvas>
+  </div>
+
+
+  <script>
+    const container     = document.getElementById('container');
+    const cvs           = document.getElementById('cvs');
+    const ctx           = cvs.getContext('2d');
+    const bgImg         = document.getElementById('bgImg');
+    const dot           = document.getElementById('dot');
+
+    // Foreground: same image as background (will be tinted with overlay)
+    const fgImg = new Image();
+    fgImg.src = './robot.png';
+
+    let mx = -9999, my = -9999;
+    let targetX = -9999, targetY = -9999;
+    const maskRadius   = 180;
+    const overlayColor = '#111827';
+    const overlayAlpha = 0.88;
+    let fgLoaded = false;
+
+    function resize() {
+      const rect = container.getBoundingClientRect();
+      cvs.width  = rect.width;
+      cvs.height = rect.height;
+    }
+
+    new ResizeObserver(resize).observe(container);
+    resize();
+
+    fgImg.onload = () => { fgLoaded = true; };
+
+    function hexToRgba(hex, alpha) {
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+
+    function draw() {
+      const W = cvs.width, H = cvs.height;
+      ctx.clearRect(0, 0, W, H);
+
+      // 1. Draw the foreground image tinted with the overlay color
+      if (fgLoaded) {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(fgImg, 0, 0, W, H);
+        ctx.globalCompositeOperation = 'source-atop';
+        ctx.fillStyle = hexToRgba(overlayColor, overlayAlpha);
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = hexToRgba(overlayColor, overlayAlpha);
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      // 2. Punch a hard-edged circle — no gradient
+      if (mx > -100) {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = 'rgba(0,0,0,1)';
+        ctx.beginPath();
+        ctx.arc(targetX, targetY, maskRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    function loop() {
+      const ease = 0.12;
+      targetX += (mx - targetX) * ease;
+      targetY += (my - targetY) * ease;
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+
+    container.addEventListener('pointermove', (e) => {
+      const rect = container.getBoundingClientRect();
+      mx = e.clientX - rect.left;
+      my = e.clientY - rect.top;
+    });
+
+    container.addEventListener('pointerleave', () => {
+      mx = -9999;
+      my = -9999;
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      dot.style.left = e.clientX + 'px';
+      dot.style.top  = e.clientY  + 'px';
+    });
+
+  </script>
+</body>
+</html>
